@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a2540">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Gelo Vitória · Gestão</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="img/favicon.png" type="image/png" sizes="64x64">
+  <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="Gelo Vitória">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="boot" class="boot"><img src="img/logo.png" onerror="this.onerror=null;this.src='icon.svg'" alt="" width="72" height="72"><span>Carregando…</span></div>
+
+  <section id="login" class="login" hidden>
+    <form id="login-form" class="login-card">
+      <img class="login-logo" src="img/logo.png" onerror="this.onerror=null;this.src='icon.svg'" alt="Gelo Vitória">
+      <h1>Gelo Vitória</h1>
+      <p class="muted">Gestão da fábrica</p>
+      <label>Usuário <input type="text" name="email" required autocomplete="username" autocapitalize="none" placeholder="Admin"></label>
+      <label>Senha <input type="password" name="senha" required autocomplete="current-password"></label>
+      <p class="erro" id="login-erro"></p>
+      <button class="btn primary big" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <div id="app" class="layout" hidden>
+    <aside class="side">
+      <div class="brand">
+        <img class="brand-logo" src="img/logo.png" onerror="this.onerror=null;this.src='icon.svg'" alt="">
+        <div><strong id="empresa"></strong><small>Gestão da fábrica</small></div>
+      </div>
+      <nav class="side-nav" id="side-nav"></nav>
+      <div class="side-foot" id="side-foot"></div>
+    </aside>
+    <main id="main" class="main"></main>
+    <nav class="bottom-nav" id="bottom-nav"></nav>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/db.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
