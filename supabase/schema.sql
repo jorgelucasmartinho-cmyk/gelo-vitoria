@@ -145,3 +145,15 @@ where not exists (select 1 from produtos where lower(nome) in ('gelo caixa','cai
 insert into clientes (nome, prazo_dias, observacoes)
 select 'Cliente Porta', 0, 'Clientes que retiram na hora (balcão). Preço fixo.'
 where not exists (select 1 from clientes where lower(nome) = 'cliente porta');
+
+-- ---------- Tempo real: mudanças de um aparelho aparecem nos outros ----------
+do $$
+declare t text;
+begin
+  foreach t in array array['produtos','clientes','veiculos','motoristas','pedidos','pagamentos','lancamentos','transferencias'] loop
+    if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename=t) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+    execute format('alter table public.%I replica identity full', t);
+  end loop;
+end $$;

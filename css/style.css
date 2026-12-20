@@ -367,3 +367,23 @@ td:not(.num) > .tags { justify-content: flex-start; }
 .qtd-tbl td.z { color: #b8c4d1; }
 .qtd-tbl th.prod, .qtd-tbl td.prod { position: sticky; left: 0; background: #fff; z-index: 1; }
 .qtd-tbl tr.tot td.prod { background: #f1f6fb; }
+/* ---------- Celular: sem zoom automático ---------- */
+/* iPhone/Android dão zoom sozinhos em campos com letra menor que 16px — e não voltam. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html, body { max-width: 100%; overflow-x: clip; } /* clip (e não hidden) para não quebrar as barras fixas */
+@media (max-width: 760px) {
+  input, select, textarea { font-size: 16px !important; }
+  .datas input { font-size: 16px !important; }
+}
+/* ---------- Tempo real / atualização ---------- */
+.dot.off { background: #f59e0b !important; }
+.upd-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 300;
+  background: #0a2540; color: #fff; border: 0; border-radius: 999px; padding: 12px 18px; font: inherit; font-weight: 700;
+  box-shadow: 0 10px 30px rgba(0,0,0,.3); cursor: pointer; max-width: calc(100% - 24px); }
+@media (min-width: 761px) { .upd-bar { bottom: 24px; } }
+@media (max-width: 760px) {
+  .datas { max-width: 100%; box-sizing: border-box; }
+  .datas input { flex: 1 1 0; min-width: 0; width: 0; padding: 4px 2px; }
+  .chips { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .chips::-webkit-scrollbar { display: none; }
+}

@@ -147,14 +147,93 @@
     return { v: 0, origem: 'nenhum' };
   }
 
-  async function add(t, row) { const r = await DB.insert(t, row); S[t].push(r); if (t === 'pagamentos') indexar(); return r; }
+  // ids gravados por ESTE aparelho (para não avisar a gente mesmo do que acabou de lançar)
+  const meus = new Set();
+  const novoId = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+  async function add(t, row) { row = { id: row.id || novoId(), ...row }; meus.add(row.id); const r = await DB.insert(t, row); S[t].push(r); if (t === 'pagamentos') indexar(); return r; }
   async function upd(t, id, patch) {
+    meus.add(id);
     const r = await DB.update(t, id, patch);
     const i = S[t].findIndex(x => x.id === id); if (i >= 0) S[t][i] = { ...S[t][i], ...r };
     if (t === 'pagamentos') indexar(); return r;
   }
-  async function del(t, id) { await DB.remove(t, id); S[t] = S[t].filter(x => x.id !== id); if (t === 'pagamentos') indexar(); }
+  async function del(t, id) { meus.add(id); await DB.remove(t, id); S[t] = S[t].filter(x => x.id !== id); if (t === 'pagamentos') indexar(); }
   async function carregar() { for (const t of TABLES) S[t] = await DB.all(t); indexar(); }
+
+  // ================= TEMPO REAL =================
+  // O que um aparelho lança aparece nos outros em ~1 segundo, sem recarregar a página.
+  let rtTimer = null, rtPendente = false, rtAvisos = [];
+  const telaOcupada = () => {
+    const a = document.activeElement;
+    return rota().r === 'pedido' || (a && $('#main').contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'search');
+  };
+  async function sincronizar() {
+    try { await carregar(); } catch (e) { console.error(e); return; }
+    const avisos = rtAvisos.splice(0).map(montarAviso).filter(Boolean);
+    if (telaOcupada()) rtPendente = true; else { rtPendente = false; render(true); }
+    if (avisos.length) {
+      toast(avisos.length === 1 ? avisos[0].corpo : `${avisos.length} novidades lançadas no outro aparelho.`);
+      avisos.slice(-3).forEach(notificar);
+    }
+  }
+  function montarAviso({ table, row }) {
+    if (table === 'pagamentos' && Number(row.valor) > 0 && FORMAS_PAG[row.forma]) {
+      const p = S.pedidos.find(x => x.id === row.pedido_id);
+      return { titulo: '💰 Pagamento recebido', corpo: `${p ? nomeCliente(p) : 'Cliente'} pagou ${brl(row.valor)} (${FORMAS_PAG[row.forma]})` };
+    }
+    if (table === 'pedidos' && row.tipo !== 'saldo')
+      return { titulo: `🧊 Novo pedido nº ${numPedido(row)}`, corpo: `${nomeCliente(row)} · ${brl(row.total)} · ${FORMAS[row.forma] || ''}` };
+    if (table === 'lancamentos')
+      return { titulo: row.tipo === 'saida' ? '📤 Despesa lançada' : '📥 Entrada lançada', corpo: `${row.descricao || row.categoria || ''} · ${brl(row.valor)}` };
+    if (table === 'transferencias')
+      return { titulo: '🏭 Entre fábricas', corpo: `${row.sentido === 'envio' ? 'Carga enviada para' : 'Recebido de'} ${OUTRA()}` };
+    return null;
+  }
+  async function notificar(a) {
+    if (!('Notification' in window) || Notification.permission !== 'granted' || !document.hidden) return;
+    try {
+      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+      const op = { body: a.corpo, icon: 'img/icon-192.png', badge: 'img/favicon.png', tag: 'gelo-' + Date.now() };
+      reg ? reg.showNotification(a.titulo, op) : new Notification(a.titulo, op);
+    } catch (e) { console.warn(e); }
+  }
+  function agendarSync(evt) {
+    if (evt) rtAvisos.push(evt);
+    clearTimeout(rtTimer); rtTimer = setTimeout(sincronizar, 700);
+  }
+  function iniciarTempoReal() {
+    if (DB.mode !== 'supabase') return;
+    const ch = DB.sb.channel('gelo-mudancas');
+    TABLES.forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, pl => {
+      const row = pl.new && Object.keys(pl.new).length ? pl.new : pl.old || {};
+      if (meus.has(row.id)) return;                         // fui eu que lancei
+      agendarSync(pl.eventType === 'INSERT' ? { table: t, row } : null);
+    }));
+    ch.subscribe(st => { const d = $('#side-foot .dot'); d && d.classList.toggle('off', st !== 'SUBSCRIBED'); });
+    // celular "acorda" o app: puxa tudo de novo (a conexão pode ter caído em segundo plano)
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) agendarSync(); });
+    window.addEventListener('online', () => agendarSync());
+    // terminou de digitar / saiu do formulário: aplica o que chegou
+    setInterval(() => { if (rtPendente && !telaOcupada()) { rtPendente = false; render(true); } }, 1500);
+  }
+
+  // ================= SERVICE WORKER (app instalado / atualizações) =================
+  function registrarSW() {
+    if (!('serviceWorker' in navigator) || !/^https:|^http:\/\/(localhost|127\.0\.0\.1)/.test(location.href)) return;
+    const tinhaControle = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);   // procura versão nova a cada 30 min
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(e => console.warn('SW', e));
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!tinhaControle || $('#upd-bar')) return;
+      const b = document.createElement('button');
+      b.id = 'upd-bar'; b.className = 'upd-bar'; b.textContent = '✨ Nova versão do app disponível — toque para atualizar';
+      b.onclick = () => location.reload();
+      document.body.appendChild(b);
+    });
+  }
+  registrarSW();
 
   // ================= UI base =================
   let toastT;
@@ -1683,6 +1762,7 @@
         <a href="#/caixa">${ico('caixa')}Caixa e despesas</a>
         <a href="#/produtos">${ico('produtos')}Produtos</a>
         <button id="m-rota">${ico('motoristas')}Imprimir relatório de rota (A4)</button>
+        ${'Notification' in window ? `<button id="m-notif">${ico('check')}${Notification.permission === 'granted' ? 'Notificações ativadas ✓ (toque para testar)' : 'Ativar notificações neste aparelho'}</button>` : ''}
         <label class="menu-cfg">${ico('pedidos')}<span>Impressora térmica: largura da bobina</span>
           <select id="bobina"><option value="80" ${bobina() === 80 ? 'selected' : ''}>80 mm</option><option value="58" ${bobina() === 58 ? 'selected' : ''}>58 mm</option></select></label>
         <button id="bkp">${ico('backup')}Baixar backup completo (arquivo)</button>
@@ -1698,6 +1778,14 @@
       baixarArquivo(`backup_gelo_vitoria_${hoje()}.json`, JSON.stringify(dados, null, 1), 'application/json');
     };
     $('#m-rota', el).onclick = () => modalRota(hoje());
+    $('#m-notif', el) && ($('#m-notif', el).onclick = async () => {
+      if (Notification.permission === 'denied') return toast('As notificações foram bloqueadas. Libere nas configurações do navegador (cadeado ao lado do endereço).', true);
+      if (Notification.permission !== 'granted' && await Notification.requestPermission() !== 'granted') return toast('Notificações não autorizadas.', true);
+      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+      const op = { body: 'Pronto! Este aparelho vai avisar quando o outro lançar pagamentos e pedidos.', icon: 'img/icon-192.png' };
+      reg ? reg.showNotification('🧊 Gelo Vitória', op) : new Notification('🧊 Gelo Vitória', op);
+      refresh();
+    });
     $('#bobina', el).onchange = e => { localStorage.setItem('gelo_bobina', e.target.value); toast(`Bobina de ${e.target.value} mm salva neste aparelho.`); };
     let substituir = false;
     $('#imp', el).onclick = () => { substituir = false; $('#arq', el).click(); };
@@ -1751,6 +1839,7 @@
     montarNav();
     window.addEventListener('hashchange', () => render());
     render();
+    iniciarTempoReal();
   }
 
   async function boot() {
