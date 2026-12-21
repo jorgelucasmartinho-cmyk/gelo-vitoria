@@ -465,3 +465,8 @@ html, body { max-width: 100%; overflow-x: clip; } /* clip (e não hidden) para n
 .cota-card .btn { justify-self: start; }
 .cotas-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }
 @media (max-width: 760px) { .cota-ed .field-row { flex-direction: column; } }
+
+/* histórico de retiradas da cota */
+.hist-kpis { grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap: 10px; margin-bottom: 14px; }
+.hist-kpis .kpi { padding: 12px 14px; }
+@media (max-width: 640px) { .hist-kpis { grid-template-columns: 1fr 1fr; } .hist-kpis .kpi .val { font-size: 1.2rem; } }

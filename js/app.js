@@ -1366,6 +1366,7 @@
     $('#div', ov).onclick = () => dividaAntiga(id);
     $('#adi', ov).onclick = () => adiantamento(id);
     $$('[data-recarga]', ov).forEach(b => b.onclick = () => recargaCota(id, b.dataset.recarga, () => verCliente(id)));
+    $$('[data-hist]', ov).forEach(b => b.onclick = () => { const [ci, pi] = b.dataset.hist.split('|'); historicoCota(ci, pi, () => verCliente(id)); });
     $('#rec', ov) && ($('#rec', ov).onclick = () => receberCliente(id));
   }
 
@@ -1379,7 +1380,57 @@
       ${e.per ? `<div class="cota-lin"><span>${e.per[0] === e.per[1] ? 'Hoje' : `${dt(e.per[0])} a ${dt(e.per[1])}`}: usou <b>${qtdFmt(e.usadoPer)}</b> de ${qtdFmt(q.limite)}</span><span class="${passou || e.restPer <= 0 ? 'neg' : 'pos'}"><b>${e.restPer > 0 ? `restam ${qtdFmt(e.restPer)}` : 'esgotada'}</b></span></div>${barra(e.usadoPer, q.limite)}` : ''}
       ${q.credito ? `<div class="cota-lin"><span>Crédito: usou <b>${qtdFmt(e.usadoCred)}</b> de ${qtdFmt(creditoCotaTotal(q))}</span><span class="${e.restCred <= 0 ? 'neg' : 'pos'}"><b>${e.restCred > 0 ? `restam ${qtdFmt(e.restCred)}` : 'acabou'}</b></span></div>${barra(e.usadoCred, creditoCotaTotal(q))}
         <button type="button" class="btn sm" data-recarga="${q.id}">+ Recarregar crédito</button>` : ''}
+      <button type="button" class="btn sm" data-hist="${c.id}|${q.produto_id}">📊 Quanto já pegou</button>
     </div>`;
+  }
+  // Quanto o cliente já pegou de um produto com cota: por dia, semana (seg–dom), mês e total desde a 1ª carga
+  const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  function retiradasCota(cid, pid) {
+    return S.pedidos.filter(p => p.cliente_id === cid && p.tipo !== 'saldo' && p.tipo !== 'adiantamento').map(p => {
+      const its = (p.itens || []).filter(i => i.produto_id === pid);
+      const cota = soma(its.filter(i => i.cota), i => i.qtd), qtd = soma(its, i => i.qtd);
+      return { data: p.data, qtd, cota, extra: r2(qtd - cota), valor: soma(its.filter(i => !i.cota), i => Number(i.qtd) * Number(i.preco)) };
+    }).filter(r => r.qtd > 0).sort((a, b) => b.data.localeCompare(a.data));
+  }
+  function agruparRetiradas(rs, modo) {
+    const m = new Map();
+    rs.forEach(r => {
+      const k = modo === 'dia' ? r.data : modo === 'semana' ? periodoCota('semana', r.data)[0] : r.data.slice(0, 7);
+      const g = m.get(k) || { k, n: 0, qtd: 0, cota: 0, extra: 0, valor: 0 };
+      g.n++; g.qtd = r2(g.qtd + r.qtd); g.cota = r2(g.cota + r.cota); g.extra = r2(g.extra + r.extra); g.valor = r2(g.valor + r.valor); m.set(k, g);
+    });
+    return [...m.values()].sort((a, b) => b.k.localeCompare(a.k));
+  }
+  const rotuloPeriodo = (k, modo) => modo === 'dia' ? `${dt(k)} · ${['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][parse(k).getDay()]}`
+    : modo === 'semana' ? `${dt(k).slice(0, 5)} a ${dt(addDias(k, 6)).slice(0, 5)}/${addDias(k, 6).slice(2, 4)}` : `${MESES[+k.slice(5, 7) - 1]}/${k.slice(0, 4)}`;
+  function historicoCota(cid, pid, voltar) {
+    const c = clienteDe(cid), q = cotaDoProduto(c, pid), rs = retiradasCota(cid, pid), hj = hoje();
+    const prim = rs.length ? rs[rs.length - 1].data : null;
+    const tot = (ini, fim) => { const x = rs.filter(r => r.data >= ini && r.data <= fim); return { qtd: soma(x, r => r.qtd), cota: soma(x, r => r.cota), extra: soma(x, r => r.extra) }; };
+    const sem = periodoCota('semana', hj), mes = periodoCota('mes', hj);
+    const kp = [['Hoje', tot(hj, hj), dt(hj)], ['Esta semana', tot(sem[0], sem[1]), `${dt(sem[0]).slice(0, 5)} a ${dt(sem[1]).slice(0, 5)}`],
+      ['Este mês', tot(mes[0], mes[1]), rotuloPeriodo(hj.slice(0, 7), 'mes')], ['Total', tot('0000-01-01', '9999-12-31'), prim ? `desde a 1ª carga (${dt(prim)})` : 'nenhuma carga']];
+    const un = S.produtos.find(p => p.id === pid)?.unidade || 'un';
+    let modo = 'semana';
+    const tabela = () => {
+      const gs = agruparRetiradas(rs, modo), lim = q && q.periodo === modo ? Number(q.limite) : 0;
+      return `<div class="tbl-wrap"><table class="tbl cards"><thead><tr><th>${modo === 'dia' ? 'Dia' : modo === 'semana' ? 'Semana (seg a dom)' : 'Mês'}</th><th class="num">Retiradas</th><th class="num">Pegou</th><th class="num">Pela cota</th><th class="num">Passou</th><th class="num">Cobrado</th></tr></thead>
+        <tbody>${gs.map(g => `<tr><td data-label="Período"><b>${rotuloPeriodo(g.k, modo)}</b>${lim ? ` <span class="small muted">de ${qtdFmt(lim)}</span>` : ''}</td>
+          <td data-label="Retiradas" class="num">${g.n}</td><td data-label="Pegou" class="num"><b>${qtdFmt(g.qtd)}</b></td><td data-label="Pela cota" class="num">${qtdFmt(g.cota)}</td>
+          <td data-label="Passou" class="num ${g.extra > 0 ? 'neg' : ''}">${g.extra > 0 ? qtdFmt(g.extra) : '—'}</td><td data-label="Cobrado" class="num">${g.valor > 0 ? brl(g.valor) : '—'}</td></tr>`).join('')
+          || '<tr><td colspan="6" class="vazio">Nenhuma retirada.</td></tr>'}</tbody></table></div>`;
+    };
+    const ov = modal(`📊 ${c.nome} — ${nomeProduto(pid)}`, `
+      <p class="small muted" style="margin:0 0 10px">${q ? esc(regraCota(q)) + ' · ' : ''}tudo que ele pegou deste produto (pela cota + o que passou), em ${esc(un)}.</p>
+      <div class="kpis hist-kpis">${kp.map(([l, t, sub]) => `<div class="kpi"><div class="lbl">${l}</div><div class="val">${qtdFmt(t.qtd)}</div>
+        <div class="sub">${t.qtd > 0 ? `${qtdFmt(t.cota)} pela cota${t.extra > 0 ? ` · ${qtdFmt(t.extra)} passou` : ''}` : '—'}</div><div class="sub">${sub}</div></div>`).join('')}</div>
+      <div class="chips" id="hist-modo" style="margin-bottom:12px">${[['dia', 'Diário'], ['semana', 'Semanal'], ['mes', 'Mensal']].map(([k, l]) => `<button type="button" class="chip ${k === modo ? 'on' : ''}" data-m="${k}">${l}</button>`).join('')}</div>
+      <div id="hist-tab">${tabela()}</div>`,
+      `${voltar ? '<button class="btn" id="hv">Voltar</button>' : ''}<button class="btn" id="hx">Exportar Excel</button><button class="btn primary" data-close>Fechar</button>`, true);
+    $$('#hist-modo [data-m]', ov).forEach(b => b.onclick = () => { modo = b.dataset.m; $$('#hist-modo .chip', ov).forEach(x => x.classList.toggle('on', x === b)); $('#hist-tab', ov).innerHTML = tabela(); });
+    if (voltar) $('#hv', ov).onclick = voltar;
+    $('#hx', ov).onclick = () => csv(`retiradas_${c.nome}_${modo}.csv`.replace(/\s+/g, '_'), ['Período', 'Retiradas', 'Pegou', 'Pela cota', 'Passou', 'Cobrado (R$)'],
+      agruparRetiradas(rs, modo).map(g => [rotuloPeriodo(g.k, modo), g.n, g.qtd, g.cota, g.extra, g.valor]));
   }
   // soma unidades ao crédito do cliente (ex.: ele pagou mais 2.000 sacos)
   function recargaCota(cid, qid, depois) {
@@ -1422,6 +1473,7 @@
         O que passar é cobrado pelo preço do excedente. A semana vai de segunda a domingo.</p></div>`;
     $$('[data-edcli]', el).forEach(b => b.onclick = () => formCliente(b.dataset.edcli, () => refresh()));
     $$('[data-recarga]', el).forEach(b => b.onclick = () => { const c = cls.find(x => cotasDe(x).some(q => q.id === b.dataset.recarga)); recargaCota(c.id, b.dataset.recarga); });
+    $$('[data-hist]', el).forEach(b => b.onclick = () => { const [ci, pi] = b.dataset.hist.split('|'); historicoCota(ci, pi); });
   };
 
   // Cliente deixa dinheiro adiantado: vira crédito para pagar os próximos pedidos (forma "Crédito do cliente")
