@@ -236,3 +236,9 @@ do $$ begin
     alter publication supabase_realtime add table prestacoes;
   end if;
 end $$;
+
+-- Cota de produto: cliente com direito a X unidades por dia/semana/mês e/ou crédito em unidades.
+-- Fica no cadastro do cliente (jsonb). Pedido todo pela cota tem forma 'cota' e total 0.
+alter table clientes add column if not exists cotas jsonb not null default '[]'::jsonb;
+alter table pedidos drop constraint if exists pedidos_forma_check;
+alter table pedidos add constraint pedidos_forma_check check (forma in ('dinheiro','pix','cartao','cartao_credito','credito','prazo','bonificacao','doacao','cota'));

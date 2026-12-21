@@ -436,3 +436,23 @@ html, body { max-width: 100%; overflow-x: clip; } /* clip (e não hidden) para n
   /* quantidade ímpar de quadros: o último ocupa a linha toda em vez de ficar sozinho pela metade */
   .stats > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
+/* ---------- Cota de produto ---------- */
+.b-cota { background: #e8f1ff; color: #1d4f91; }
+.cota-info { color: #1d4f91 !important; font-weight: 600; }
+.cotas-box { display: grid; gap: 10px; }
+.cota-ed { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #f8fbff; display: grid; gap: 10px; }
+.cota-ed .field-row { display: flex; gap: 6px; }
+.cota-ed .field-row > * { min-width: 0; flex: 1 1 0; }
+.cota-ed [data-rm-cota] { justify-self: start; }
+.cota-resumo { display: grid; gap: 10px; margin: 12px 0; }
+.cota-card { border: 1px solid #cfe0f7; background: #f5f9ff; border-radius: 12px; padding: 12px; display: grid; gap: 6px; }
+.cota-card.esgotada { border-color: #f3c4c4; background: #fff6f6; }
+.cota-card + .cota-card { margin-top: 8px; }
+.cota-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; }
+.cota-lin { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; font-size: .9rem; }
+.cota-card .bar { height: 7px; background: #dde7f3; border-radius: 99px; overflow: hidden; }
+.cota-card .bar i { display: block; height: 100%; background: var(--primary, #0b5cad); border-radius: 99px; }
+.cota-card.esgotada .bar i { background: var(--red, #c62828); }
+.cota-card .btn { justify-self: start; }
+.cotas-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }
+@media (max-width: 760px) { .cota-ed .field-row { flex-direction: column; } }
