@@ -35,7 +35,7 @@
   const FORMA_LBL = { ...FORMAS_PAG, credito: 'Crédito do cliente' };
   const CAT_SAIDA = ['Energia', 'Combustível', 'Embalagens', 'Salários', 'Manutenção', 'Água', 'Aluguel', 'Impostos', 'Fornecedor', 'Retirada dos sócios', 'Outros'];
   const CAT_ENTRADA = ['Aporte', 'Troco inicial', 'Outros'];
-  const TABLES = ['produtos', 'clientes', 'veiculos', 'motoristas', 'pedidos', 'pagamentos', 'lancamentos', 'transferencias', 'carregamentos', 'funcionarios'];
+  const TABLES = ['produtos', 'clientes', 'veiculos', 'motoristas', 'pedidos', 'pagamentos', 'lancamentos', 'transferencias', 'carregamentos', 'funcionarios', 'prestacoes'];
   const EMPRESA = () => (window.APP_CONFIG || {}).EMPRESA || 'Gelo Vitória';
   const OUTRA = () => (window.APP_CONFIG || {}).OUTRA_FABRICA || 'Fábrica Mesquita';
 
@@ -182,7 +182,7 @@
   async function del(t, id) { meus.add(id); await DB.remove(t, id); S[t] = S[t].filter(x => x.id !== id); if (t === 'pagamentos') indexar(); }
   async function carregar() {
     // carrega tudo em paralelo; a tabela nova (carregamentos) não derruba o app se ainda não existir no banco
-    const r = await Promise.all(TABLES.map(t => DB.all(t).catch(e => { if (t === 'carregamentos' || t === 'funcionarios') { console.warn(t + ' indisponível', e); return S[t] || []; } throw e; })));
+    const r = await Promise.all(TABLES.map(t => DB.all(t).catch(e => { if (t === 'carregamentos' || t === 'funcionarios' || t === 'prestacoes') { console.warn(t + ' indisponível', e); return S[t] || []; } throw e; })));
     TABLES.forEach((t, i) => S[t] = r[i]); indexar();
   }
 
@@ -213,6 +213,8 @@
       return { titulo: row.tipo === 'saida' ? '📤 Despesa lançada' : '📥 Entrada lançada', corpo: `${row.descricao || row.categoria || ''} · ${brl(row.valor)}` };
     if (table === 'carregamentos')
       return { titulo: row.tipo === 'retorno' ? '↩️ Sobra voltou para a câmara' : '📦 Carregamento', corpo: `${row.funcionario || ''}: ${(row.itens || []).map(i => `${qtdFmt(i.qtd)} ${i.nome}`).join(', ')}` };
+    if (table === 'prestacoes')
+      return { titulo: '🧾 Prestação de contas', corpo: `${funcionarioDe(row.funcionario_id)?.nome || 'Funcionário'} entregou ${brl(row.total)}` };
     if (table === 'transferencias')
       return { titulo: '🏭 Entre fábricas', corpo: `${row.sentido === 'envio' ? 'Carga enviada para' : 'Recebido de'} ${OUTRA()}` };
     return null;
@@ -925,6 +927,17 @@
     });
     return m;
   }
+  // Prestação de contas: tudo que o funcionário recebeu menos tudo que ele já entregou, por forma
+  function contasFuncionario(fid, ignorar = null) {
+    const rec = zeroFormas(), pre = zeroFormas(), pend = zeroFormas();
+    S.pagamentos.forEach(g => { if (g.recebido_por === fid && FORMAS_PAG[g.forma]) { rec[g.forma] = r2(rec[g.forma] + Number(g.valor)); rec.total = r2(rec.total + Number(g.valor)); } });
+    S.prestacoes.forEach(x => { if (x.funcionario_id === fid && x.id !== ignorar) Object.keys(FORMAS_PAG).forEach(k => { const v = Number(x.valores?.[k]) || 0; pre[k] = r2(pre[k] + v); pre.total = r2(pre.total + v); }); });
+    Object.keys(FORMAS_PAG).forEach(k => { pend[k] = r2(rec[k] - pre[k]); pend.total = r2(pend.total + pend[k]); });
+    return { rec, pre, pend };
+  }
+  const pendBadge = v => Math.abs(v) < 0.005 ? '<span class="badge b-pago">Em dia ✓</span>'
+    : v > 0 ? `<span class="badge b-vencido">Falta prestar ${brl(v)}</span>` : `<span class="badge b-credito">Entregou ${brl(-v)} a mais</span>`;
+
   // Quanto cada funcionário recebeu no período, por forma (para conferir o dinheiro de cada um)
   function recebidosPorFuncionario(ini, fim) {
     const m = new Map();
@@ -983,7 +996,7 @@
           <tfoot><tr><td>Total</td>${Object.keys(FORMAS_PAG).map(k => `<td class="num">${brl(tf(k))}</td>`).join('')}<td class="num">${brl(totRec)}</td></tr></tfoot></table></div></details>`
           : '<p class="vazio">Nenhum recebimento no período.</p>'}
         ${(() => { const pf = recebidosPorFuncionario(f.ini, f.fim); return pf.length ? `<h3 class="mt" style="margin:16px 0 8px">Quem recebeu</h3>
-          <div class="linhas">${pf.map(r => `<div class="linha"><span><b>👤 ${esc(r.nome)}</b> <span class="muted small">· ${r.n} pagamento(s)</span><span class="tags" style="margin-top:4px">${quebraFormas(r)}</span></span><span class="num"><b>${brl(r.total)}</b></span></div>`).join('')}</div>` : ''; })()}</div>
+          <div class="linhas">${pf.map(r => `<div class="linha"><span><b>👤 ${esc(r.nome)}</b> <span class="muted small">· ${r.n} pagamento(s)</span><span class="tags" style="margin-top:4px">${quebraFormas(r)}${r.id ? pendBadge(contasFuncionario(r.id).pend.total) : ''}</span></span><span class="num"><b>${brl(r.total)}</b></span></div>`).join('')}</div>` : ''; })()}</div>
 
       <h2 class="mt" style="margin-bottom:10px">Quem está devendo (hoje)</h2>
       <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))">
@@ -1470,24 +1483,94 @@
     const rec = new Map(recebidosPorFuncionario(f.ini, f.fim).filter(r => r.id).map(r => [r.id, r]));
     const carg = id => S.carregamentos.filter(c => c.funcionario_id === id && c.tipo !== 'retorno' && c.data >= f.ini && c.data <= f.fim);
     const lista = [...S.funcionarios].sort((a, b) => (b.ativo !== false) - (a.ativo !== false) || porNome(a, b));
+    const contas = new Map(lista.map(x => [x.id, contasFuncionario(x.id)]));
+    const falta = soma(lista, x => Math.max(0, contas.get(x.id).pend.total));
+    const faltaDin = soma(lista, x => Math.max(0, contas.get(x.id).pend.dinheiro));
+    const prest = S.prestacoes.filter(x => x.data >= f.ini && x.data <= f.fim).sort((a, b) => (b.data + (b.criado_em || '')).localeCompare(a.data + (a.criado_em || '')));
     el.innerHTML = `${banner()}
-      <div class="page-head"><div><h1>Funcionários</h1><div class="sub">A equipe que recebe pagamentos e carrega o gelo · ${descPeriodo(f)}</div></div>
+      <div class="page-head"><div><h1>Funcionários</h1><div class="sub">Quem recebe, quem carrega e a prestação de contas · ${descPeriodo(f)}</div></div>
         <div class="actions"><button class="btn primary" id="nf">+ Funcionário</button></div></div>
+      <div class="stats">
+        <div class="stat t-red"><div class="lbl">Falta prestar contas (hoje)</div><div class="val">${brl(falta)}</div><div class="hint">somando todos os funcionários</div></div>
+        <div class="stat t-orange"><div class="lbl">Dinheiro na mão dos funcionários</div><div class="val">${brl(faltaDin)}</div><div class="hint">recebido em dinheiro e ainda não entregue</div></div>
+        <div class="stat t-green"><div class="lbl">Prestado no período</div><div class="val">${brl(soma(prest, x => x.total))}</div><div class="hint">${prest.length} prestação(ões)</div></div>
+      </div>
       ${periodoHTML(f)}
-      <div class="card tbl-wrap"><table class="tbl cards"><thead><tr><th>Nome</th><th>Função</th><th>Recebeu no período</th><th class="num">Total recebido</th><th class="num">Carregamentos</th><th></th></tr></thead>
+      <div class="card tbl-wrap"><table class="tbl cards"><thead><tr><th>Nome</th><th>Função</th><th>Recebeu no período</th><th class="num">Total recebido</th><th class="num">Carregamentos</th><th>Prestação de contas</th><th></th></tr></thead>
         <tbody>${lista.map(x => { const r = rec.get(x.id); const cg = carg(x.id); return `<tr>
           <td data-label="Nome"><b>${esc(x.nome)}</b>${x.ativo === false ? ' <span class="badge b-gray">inativo</span>' : ''}${x.telefone ? `<div class="small muted">${esc(x.telefone)}</div>` : ''}</td>
           <td data-label="Função">${esc(x.funcao || '—')}</td>
           <td data-label="Recebeu"><span class="tags">${r ? quebraFormas(r) : '<span class="muted">—</span>'}</span></td>
           <td data-label="Total recebido" class="num"><b>${r ? brl(r.total) : '—'}</b></td>
           <td data-label="Carregamentos" class="num">${cg.length ? `${cg.length} · ${qtdFmt(soma(cg, c => soma(c.itens || [], i => i.qtd)))} un.` : '—'}</td>
-          <td data-label=""><button class="btn sm" data-edit="${x.id}">Editar</button></td></tr>`; }).join('')
-        || '<tr><td colspan="6" class="vazio">Nenhum funcionário cadastrado. Toque em <b>+ Funcionário</b>.</td></tr>'}</tbody></table></div>
-      <p class="small muted">Quem estiver cadastrado aparece no campo <b>Recebido por</b> ao lançar ou receber um pagamento, e no <b>Carregamento</b>. Cada pagamento ganha a tag 👤 de quem recebeu.</p>`;
+          <td data-label="Prestação">${pendBadge(contas.get(x.id).pend.total)}</td>
+          <td data-label=""><span class="acoes-linha"><button class="btn sm success" data-prest="${x.id}">🧾 Prestar contas</button><button class="btn sm" data-edit="${x.id}">Editar</button></span></td></tr>`; }).join('')
+        || '<tr><td colspan="7" class="vazio">Nenhum funcionário cadastrado. Toque em <b>+ Funcionário</b>.</td></tr>'}</tbody></table></div>
+
+      <h2 class="mt" style="margin-bottom:10px">Prestações de contas no período</h2>
+      <div class="card tbl-wrap"><table class="tbl cards"><thead><tr><th>Data</th><th>Funcionário</th><th>Entregou</th><th class="num">Total</th><th>Conferido por</th><th>Obs.</th><th></th></tr></thead>
+        <tbody>${prest.map(x => `<tr>
+          <td data-label="Data">${dt(x.data)}</td>
+          <td data-label="Funcionário"><b>${esc(funcionarioDe(x.funcionario_id)?.nome || '—')}</b></td>
+          <td data-label="Entregou"><span class="tags">${quebraFormas({ ...zeroFormas(), ...(x.valores || {}) })}</span></td>
+          <td data-label="Total" class="num"><b>${brl(x.total)}</b></td>
+          <td data-label="Conferido por">${esc(x.conferido_por || '—')}</td>
+          <td data-label="Obs.">${esc(x.observacoes || '')}</td>
+          <td data-label=""><button class="btn sm" data-eprest="${x.id}">Editar</button></td></tr>`).join('')
+        || '<tr><td colspan="7" class="vazio">Nenhuma prestação de contas no período.</td></tr>'}</tbody></table></div>
+      <div class="card mt"><h3 style="margin-top:0">Como funciona a prestação de contas</h3>
+        <p class="small">Todo pagamento lançado com <b>Recebido por</b> entra na conta do funcionário. Quando ele entregar o dinheiro (ou você conferir o Pix e o cartão), toque em <b>🧾 Prestar contas</b>: o app mostra quanto ele recebeu, quanto já entregou e quanto falta, separado por forma. O que não for entregue continua pendente para a próxima prestação.</p></div>`;
     bindPeriodo(el, f);
     $('#nf', el).onclick = () => formFuncionario(null);
     $$('[data-edit]', el).forEach(b => b.onclick = () => formFuncionario(b.dataset.edit));
+    $$('[data-prest]', el).forEach(b => b.onclick = () => formPrestacao(b.dataset.prest));
+    $$('[data-eprest]', el).forEach(b => b.onclick = () => { const x = S.prestacoes.find(y => y.id === b.dataset.eprest); formPrestacao(x.funcionario_id, x.id); });
   };
+
+  function formPrestacao(fid, id) {
+    const fu = funcionarioDe(fid); if (!fu) return toast('Funcionário não encontrado.', true);
+    const x = id ? S.prestacoes.find(y => y.id === id) : null;
+    const c = contasFuncionario(fid, id);
+    const ks = Object.keys(FORMAS_PAG);
+    const ini = k => x ? Number(x.valores?.[k]) || 0 : Math.max(0, c.pend[k]);
+    const ov = modal(`🧾 Prestação de contas — ${esc(fu.nome)}`, `<form id="fpc" class="form-grid">
+        <div class="full pc-lista">${ks.map(k => `<div class="pc-it"><div><b>${FORMAS_PAG[k]}</b>
+            <div class="small muted">Recebeu ${brl(c.rec[k])} · já entregou ${brl(c.pre[k])}</div>
+            <div class="small">Pendente: <b>${brl(c.pend[k])}</b></div></div>
+            <label class="pc-in">Entregando agora <input name="v_${k}" inputmode="decimal" value="${ini(k) ? String(ini(k).toFixed(2)).replace('.', ',') : ''}" placeholder="0,00"></label></div>`).join('')}
+          <div class="pc-it pc-tot"><div><b>Total</b><div class="small muted">Recebeu ${brl(c.rec.total)} · já entregou ${brl(c.pre.total)}</div><div class="small">Pendente: <b>${brl(c.pend.total)}</b></div></div>
+            <div class="num">Entregando<br><b id="pc-tot"></b></div></div></div>
+        <div class="full" id="pc-res"></div>
+        <label>Data <input type="date" name="data" value="${x ? x.data : hoje()}" required></label>
+        <label>Conferido por <input name="conf" value="${esc(x ? x.conferido_por || '' : localStorage.getItem('gelo_conferente') || '')}" placeholder="Quem recebeu a prestação"></label>
+        <label class="full">Observação <input name="obs" value="${esc(x?.observacoes || '')}" placeholder="Ex.: faltou troco de R$ 2"></label></form>`,
+      `${id ? '<button class="btn danger" id="exc">Excluir</button><a class="btn" id="pc-wa" target="_blank" rel="noopener">WhatsApp</a>' : ''}<button class="btn" data-close>Cancelar</button><button class="btn success" id="ok">Confirmar prestação</button>`, true);
+    const fp = $('#fpc', ov);
+    const ler = () => Object.fromEntries(ks.map(k => [k, r2(num(fp['v_' + k].value))]));
+    const atual = () => {
+      const v = ler(), tot = r2(ks.reduce((a, k) => a + v[k], 0)), resta = r2(c.pend.total - tot);
+      $('#pc-tot', ov).textContent = brl(tot);
+      $('#pc-res', ov).innerHTML = Math.abs(resta) < 0.005 ? '<div class="aviso-credito" style="background:var(--green-50);color:var(--green)">Com esta entrega a conta fica zerada ✓</div>'
+        : resta > 0 ? `<div class="aviso-credito">Depois desta entrega ainda fica faltando <b>${brl(resta)}</b>, que continua pendente.</div>`
+        : `<div class="aviso-credito">Entregando <b>${brl(-resta)}</b> a mais do que recebeu.</div>`;
+      return { v, tot };
+    };
+    ks.forEach(k => fp['v_' + k].oninput = atual); atual();
+    if (x && $('#pc-wa', ov)) $('#pc-wa', ov).href = 'https://wa.me/?text=' + encodeURIComponent(
+      `🧾 *Prestação de contas — ${fu.nome}*\n${dt(x.data)}\n` + ks.filter(k => Number(x.valores?.[k])).map(k => `${FORMAS_PAG[k]}: ${brl(x.valores[k])}`).join('\n')
+      + `\n*Total entregue: ${brl(x.total)}*` + (x.conferido_por ? `\nConferido por: ${x.conferido_por}` : '') + (x.observacoes ? `\nObs.: ${x.observacoes}` : ''));
+    $('#ok', ov).onclick = () => {
+      const { v, tot } = atual();
+      if (ks.every(k => !v[k])) return toast('Informe quanto foi entregue.', true);
+      const row = { data: fp.data.value, funcionario_id: fid, valores: v, total: tot, conferido_por: fp.conf.value.trim() || null, observacoes: fp.obs.value.trim() || null };
+      if (row.conferido_por) localStorage.setItem('gelo_conferente', row.conferido_por);
+      seguro(async () => { id ? await upd('prestacoes', id, row) : await add('prestacoes', row); fecharModal(); toast('Prestação de contas registrada.'); refresh(); }, $('#ok', ov));
+    };
+    $('#exc', ov) && ($('#exc', ov).onclick = () => {
+      if (!confirm('Excluir esta prestação de contas? O valor volta a ficar pendente.')) return;
+      seguro(async () => { await del('prestacoes', id); fecharModal(); toast('Prestação excluída.'); refresh(); });
+    });
+  }
 
   function formFuncionario(id) {
     const x = id ? funcionarioDe(id) : { ativo: true };
@@ -1506,7 +1589,7 @@
       seguro(async () => { id ? await upd('funcionarios', id, row) : await add('funcionarios', row); fecharModal(); toast('Funcionário salvo.'); refresh(); }, $('#ok', ov));
     };
     $('#exc', ov) && ($('#exc', ov).onclick = () => {
-      if (S.pagamentos.some(g => g.recebido_por === id) || S.carregamentos.some(c => c.funcionario_id === id))
+      if (S.pagamentos.some(g => g.recebido_por === id) || S.carregamentos.some(c => c.funcionario_id === id) || S.prestacoes.some(x => x.funcionario_id === id))
         return toast('Este funcionário já recebeu pagamentos ou carregou. Desmarque “Ativo” em vez de excluir, para não perder o histórico.', true);
       if (!confirm('Excluir este funcionário?')) return;
       seguro(async () => { await del('funcionarios', id); fecharModal(); toast('Funcionário excluído.'); refresh(); });
@@ -2040,7 +2123,7 @@
       <div class="menu-list">
         <a href="#/clientes">${ico('clientes')}Clientes e preços</a>
         <a href="#/carregamento">${ico('carregamento')}Carregamento (quem carregou o quê)</a>
-        <a href="#/funcionarios">${ico('funcionarios')}Funcionários (quem recebe e carrega)</a>
+        <a href="#/funcionarios">${ico('funcionarios')}Funcionários e prestação de contas</a>
         <a href="#/motoristas">${ico('motoristas')}Motoristas e veículos</a>
         <a href="#/fabricas">${ico('fabricas')}Entre fábricas (Mesquita)</a>
         <a href="#/caixa">${ico('caixa')}Caixa e despesas</a>

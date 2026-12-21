@@ -208,3 +208,26 @@ begin
     end if;
   end loop;
 end $$;
+
+-- Prestação de contas: o que cada funcionário entregou do que recebeu (valores por forma)
+create table if not exists prestacoes (
+  id uuid primary key default gen_random_uuid(),
+  data date not null,
+  funcionario_id uuid not null references funcionarios(id) on delete restrict,
+  valores jsonb not null default '{}'::jsonb,                -- { dinheiro, pix, cartao, cartao_credito }
+  total numeric(12,2) not null default 0,
+  conferido_por text,
+  observacoes text,
+  criado_em timestamptz not null default now()
+);
+create index if not exists prestacoes_func_idx on prestacoes(funcionario_id);
+create index if not exists prestacoes_data_idx on prestacoes(data);
+alter table prestacoes enable row level security;
+drop policy if exists "logado" on prestacoes;
+create policy "logado" on prestacoes for all to authenticated using (true) with check (true);
+alter table prestacoes replica identity full;
+do $$ begin
+  if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = 'prestacoes') then
+    alter publication supabase_realtime add table prestacoes;
+  end if;
+end $$;

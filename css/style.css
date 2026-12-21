@@ -394,3 +394,9 @@ html, body { max-width: 100%; overflow-x: clip; } /* clip (e não hidden) para n
 .ultimo-salvo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--green-50, #e8f7ee); color: #14532d;
   border: 1px solid #bfe6cd; border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; }
 .ultimo-salvo .acoes { display: flex; gap: 6px; margin-left: auto; }
+.acoes-linha { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.pc-lista { display: grid; gap: 8px; }
+.pc-it { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.pc-it.pc-tot { background: #f6f8fb; }
+.pc-in { max-width: 130px; font-size: .8rem; }
+.pc-in input { text-align: right; }
