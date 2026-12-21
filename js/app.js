@@ -179,6 +179,17 @@
     return { v: 0, origem: 'nenhum' };
   }
 
+  // últimos preços diferentes cobrados no Cliente Porta para um produto (mais recente primeiro)
+  function precosPorta(pid, ignorar) {
+    const pt = clientePorta(); if (!pt || !pid) return [];
+    const vs = [];
+    S.pedidos.filter(p => p.cliente_id === pt.id && p.id !== ignorar).sort(ordPedidos).some(p => {
+      (p.itens || []).forEach(i => { const v = Number(i.preco); if (i.produto_id === pid && !i.cota && v > 0 && !vs.includes(v)) vs.push(v); });
+      return vs.length >= 6;
+    });
+    return vs;
+  }
+
   // ================= COTA DE PRODUTO =================
   // Cliente com cota: tem direito a X unidades por dia/semana/mês e/ou a um crédito em unidades que vai sendo gasto.
   // O que sai pela cota entra no pedido com preço 0 e marcado {cota: true}: conta na quantidade (carregamento), não no financeiro.
@@ -651,9 +662,14 @@
       forma: ed?.forma === 'cota' ? (clienteDe(ed.cliente_id)?.forma_padrao || 'dinheiro') : (ed?.forma || 'dinheiro'), vencimento: ed?.vencimento || '', obs: ed?.observacoes || '',
       motorista_id: ed?.motorista_id || '', veiculo_id: ed?.veiculo_id || ''
     };
+    // Cliente Porta: o preço muda quase sempre, então cada produto tem o preço editável no próprio pedido
+    const ehPorta = () => { const pt = clientePorta(); return !!pt && st.cliente_id === pt.id; };
     const precificar = () => {
-      const c = clienteDe(st.cliente_id);
-      linhas.forEach(l => { const p = S.produtos.find(x => x.id === l.produto_id); if (!p) return; const r = precoCliente(c, p); l.preco = r.v; l.origem = r.origem; });
+      const c = clienteDe(st.cliente_id), porta = ehPorta();
+      linhas.forEach(l => {
+        const p = S.produtos.find(x => x.id === l.produto_id); if (!p) return; const r = precoCliente(c, p); l.preco = r.v; l.origem = r.origem;
+        if (porta && !(l.preco > 0)) { const u = precosPorta(l.produto_id)[0]; if (u) { l.preco = u; l.origem = 'ultimo'; } }
+      });
     };
     if (ed) {
       (ed.itens || []).forEach(it => {
@@ -672,7 +688,7 @@
     const tiposVis = st.tipo === 'saldo' ? ['saldo'] : ['entrega', 'retirada'];
 
     el.innerHTML = `${banner()}
-      <div class="page-head"><div><h1>${ed ? 'Editar pedido' : 'Novo pedido'}</h1><div class="sub">O preço vem do cadastro de cada cliente.</div></div>
+      <div class="page-head"><div><h1>${ed ? 'Editar pedido' : 'Novo pedido'}</h1><div class="sub" id="sub-preco">O preço vem do cadastro de cada cliente.</div></div>
         ${ed ? '<div class="actions"><a class="btn" href="#/pedidos">Voltar</a></div>' : ''}</div>
       <form id="fp" autocomplete="off">
         <div class="card">
@@ -740,9 +756,15 @@
     };
     const renderItens = () => {
       aplicarCota();
+      const porta = ehPorta();
+      $('#sub-preco', el).textContent = porta ? 'Cliente Porta: digite o preço de cada produto nesta venda.' : 'O preço vem do cadastro de cada cliente.';
       $('#itens', el).innerHTML = linhas.map((l, i) => {
-        const sem = l.preco <= 0 && !l.cq;
-        const info = (l.cq ? `<small class="cota-info">🎟️ Cota: ${esc(textoCota(st.cliente_id, l.cq, form.data.value || hoje(), ed?.id))} · passou: ${precoCobrado(l) > 0 ? brl(precoCobrado(l)) + '/un' : 'sem preço'}</small>`
+        const sem = l.preco <= 0 && !l.cq && !porta;
+        const rec = porta ? precosPorta(l.produto_id, ed?.id).filter(v => v !== l.preco).slice(0, 4) : [];
+        const info = porta ? `<span class="preco-porta"><span class="pp-lbl">Preço desta venda</span>
+            <span class="pp-in">R$ <input inputmode="decimal" data-pr="${i}" value="${l.preco > 0 ? l.preco.toFixed(2).replace('.', ',') : ''}" placeholder="0,00" aria-label="Preço de ${esc(l.nome)} nesta venda"> / ${esc(l.unidade || 'un')}</span>
+            ${rec.length ? `<span class="pp-rec">Últimos: ${rec.map(v => `<button type="button" class="pp-chip" data-ch="${i}" data-v="${v}">${brl(v)}</button>`).join('')}</span>` : ''}</span>`
+          : (l.cq ? `<small class="cota-info">🎟️ Cota: ${esc(textoCota(st.cliente_id, l.cq, form.data.value || hoje(), ed?.id))} · passou: ${precoCobrado(l) > 0 ? brl(precoCobrado(l)) + '/un' : 'sem preço'}</small>`
           : sem ? '<small class="alerta">Sem preço para este cliente</small>'
           : `<small>${brl(l.preco)} / ${esc(l.unidade || 'un')}${l.origem === 'padrao' ? ' · preço padrão' : ''}</small>`);
         return `<div class="item ${sem ? 'sem-preco' : ''}" data-i="${i}">
@@ -754,6 +776,12 @@
       $$('[data-m]', el).forEach(b => b.onclick = () => { const i = +b.dataset.m; linhas[i].qtd = Math.max(0, r2(linhas[i].qtd - 1)); $(`[data-q="${i}"]`, el).value = linhas[i].qtd || ''; atualizar(); });
       $$('[data-p]', el).forEach(b => b.onclick = () => { const i = +b.dataset.p; linhas[i].qtd = r2(linhas[i].qtd + 1); $(`[data-q="${i}"]`, el).value = linhas[i].qtd; atualizar(); });
       $$('[data-q]', el).forEach(inp => inp.oninput = () => { linhas[+inp.dataset.q].qtd = Math.max(0, num(inp.value)); atualizar(); });
+      $$('[data-pr]', el).forEach(inp => inp.oninput = () => { const l = linhas[+inp.dataset.pr]; l.preco = Math.max(0, r2(num(inp.value))); l.origem = 'manual'; atualizar(); });
+      $$('[data-ch]', el).forEach(b => b.onclick = () => {
+        const i = +b.dataset.ch, l = linhas[i]; l.preco = Number(b.dataset.v); l.origem = 'manual';
+        const inp = $(`[data-pr="${i}"]`, el); if (inp) inp.value = l.preco.toFixed(2).replace('.', ',');
+        atualizar();
+      });
       atualizar();
     };
     const sugerirVenc = () => {
@@ -833,6 +861,7 @@
       const cli = clienteDe(st.cliente_id);
       if (!cli) return toast('Escolha o cliente.', true);
       if (!itens.length) return toast('Informe a quantidade de pelo menos um produto.', true);
+      if (ehPorta()) { const sp = itens.find(i => !i.cota && !(i.preco > 0)); if (sp) return toast(`Informe o preço de ${sp.nome} nesta venda.`, true); }
       if (itens.some(i => !i.cota && !(i.preco > 0))) return toast('Há produto sem preço para este cliente (ou a cota acabou e não há preço do excedente). Cadastre o preço no cliente.', true);
       if (!soCota && st.forma === 'prazo' && !form.vencimento.value) return toast('Informe o vencimento.', true);
       const receb = FORMAS_PAG[st.forma] && !soCota ? lerRecebedor(form) : null;
