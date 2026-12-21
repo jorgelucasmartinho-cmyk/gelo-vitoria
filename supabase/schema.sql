@@ -170,6 +170,11 @@ alter table pagamentos add constraint pagamentos_forma_check check (forma in ('d
 alter table lancamentos drop constraint if exists lancamentos_forma_check;
 alter table lancamentos add constraint lancamentos_forma_check check (forma in ('dinheiro','pix','cartao','cartao_credito'));
 
+-- Sangria: dinheiro tirado da gaveta (não é despesa; só diminui o dinheiro na gaveta)
+alter table lancamentos drop constraint if exists lancamentos_tipo_check;
+alter table lancamentos add constraint lancamentos_tipo_check check (tipo in ('entrada','saida','sangria'));
+alter table lancamentos add column if not exists responsavel text;
+
 -- Funcionários: quem recebe pagamentos (tag "recebido por") e quem carrega o gelo
 create table if not exists funcionarios (
   id uuid primary key default gen_random_uuid(),

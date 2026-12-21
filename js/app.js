@@ -209,6 +209,8 @@
     }
     if (table === 'pedidos' && ehVenda(row))
       return { titulo: `🧊 Novo pedido nº ${numPedido(row)}`, corpo: `${nomeCliente(row)} · ${brl(row.total)} · ${FORMAS[row.forma] || ''}` };
+    if (table === 'lancamentos' && row.tipo === 'sangria')
+      return { titulo: '💵 Sangria da gaveta', corpo: `${row.responsavel ? row.responsavel + ' retirou ' : ''}${brl(row.valor)} · ${row.categoria || ''}` };
     if (table === 'lancamentos')
       return { titulo: row.tipo === 'saida' ? '📤 Despesa lançada' : '📥 Entrada lançada', corpo: `${row.descricao || row.categoria || ''} · ${brl(row.valor)}` };
     if (table === 'carregamentos')
@@ -396,11 +398,14 @@
     const saidasL = lanc.filter(l => l.tipo === 'saida');
     const saidas = soma(saidasL, l => l.valor);
     const saldo = r2(totR + entradas - saidas);
+    const sangriasL = lanc.filter(l => l.tipo === 'sangria');
+    const sangrias = soma(sangriasL, l => l.valor);
     const formas = Object.keys(FORMAS_PAG).map(fm => {
       const r = soma(pags.filter(p => (p.forma || 'dinheiro') === fm), p => p.valor);
       const e = soma(lanc.filter(l => l.tipo === 'entrada' && (l.forma || 'dinheiro') === fm), l => l.valor);
       const s = soma(saidasL.filter(l => (l.forma || 'dinheiro') === fm), l => l.valor);
-      return { fm, r, e, s, t: r2(r + e - s) };
+      const sg = soma(sangriasL.filter(l => (l.forma || 'dinheiro') === fm), l => l.valor);
+      return { fm, r, e, s, sg, t: r2(r + e - s - sg) };
     });
     const gaveta = formas[0].t;
 
@@ -469,7 +474,9 @@
         <div class="gaveta">
           <div class="lbl">Dinheiro na gaveta</div>
           <div class="v">${brl(gaveta)}</div>
+          ${sangrias > 0 ? `<div class="s">Já descontadas ${brl(sangrias)} em sangria (${sangriasL.length})</div>` : ''}
           <div class="s">Confira com o dinheiro em espécie. Pix ${brl(formas[1].t)} · Débito ${brl(formas[2].t)} · Crédito ${brl(formas[3].t)}</div>
+          <button class="btn sm no-print btn-sangria" id="sangria">💵 Sangria / retirada</button>
         </div>
       </section>
 
@@ -490,7 +497,8 @@
             <div class="nm">${FORMAS_PAG[x.fm]}<span>saldo</span></div><div class="v">${brl(x.t)}</div>
             <div class="r"><span>Recebido</span><span>${brl(x.r)}</span></div>
             <div class="r"><span>Entradas</span><span>${brl(x.e)}</span></div>
-            <div class="r"><span>Saídas</span><span>− ${brl(x.s)}</span></div></div>`).join('')}</div></div>
+            <div class="r"><span>Saídas</span><span>− ${brl(x.s)}</span></div>${x.sg > 0 ? `
+            <div class="r"><span>Sangrias</span><span>− ${brl(x.sg)}</span></div>` : ''}</div>`).join('')}</div></div>
         <div class="card">${cardHead('receber', 'Contas a receber', '<a class="btn sm no-print" href="#/receber">Ver todas</a>')}
           <div class="split"><div><div class="l">Total em aberto</div><div class="v">${brl(totAberto)}</div></div>
             <div><div class="l">Inadimplência</div><div class="v ${totVenc > 0 ? 'neg' : ''}">${brl(totVenc)}</div></div></div>
@@ -517,6 +525,7 @@
     bindPeriodo(el, f);
     $('#imp', el).onclick = () => print();
     $('#resumo', el).onclick = () => modalResumo(f.ini, f.fim);
+    $('#sangria', el).onclick = () => formSangria(null, gaveta);
     $$('[data-agr]', el).forEach(b => b.onclick = () => { f.agrupar = b.dataset.agr; refresh(); });
     $('#qtd-exp', el) && ($('#qtd-exp', el).onclick = () => { const t = tabelaQtd(todosPed, f); csv(`quantidades_${f.ini}_a_${f.fim}.csv`, t.cab, [...t.linhas, ...t.tot]); });
   };
@@ -1491,9 +1500,9 @@
       <div class="page-head"><div><h1>Funcionários</h1><div class="sub">Quem recebe, quem carrega e a prestação de contas · ${descPeriodo(f)}</div></div>
         <div class="actions"><button class="btn primary" id="nf">+ Funcionário</button></div></div>
       <div class="stats">
-        <div class="stat t-red"><div class="lbl">Falta prestar contas (hoje)</div><div class="val">${brl(falta)}</div><div class="hint">somando todos os funcionários</div></div>
-        <div class="stat t-orange"><div class="lbl">Dinheiro na mão dos funcionários</div><div class="val">${brl(faltaDin)}</div><div class="hint">recebido em dinheiro e ainda não entregue</div></div>
-        <div class="stat t-green"><div class="lbl">Prestado no período</div><div class="val">${brl(soma(prest, x => x.total))}</div><div class="hint">${prest.length} prestação(ões)</div></div>
+        <div class="stat t-red"><div class="ic">${ico('clock')}</div><div><div class="lbl">Falta prestar contas</div><div class="val">${brl(falta)}</div><div class="sub">todos os funcionários, até hoje</div></div></div>
+        <div class="stat t-amber"><div class="ic">${ico('caixa')}</div><div><div class="lbl">Dinheiro com funcionários</div><div class="val">${brl(faltaDin)}</div><div class="sub">em espécie, ainda não entregue</div></div></div>
+        <div class="stat t-green"><div class="ic">${ico('check')}</div><div><div class="lbl">Prestado no período</div><div class="val">${brl(soma(prest, x => x.total))}</div><div class="sub">${prest.length} prestação(ões)</div></div></div>
       </div>
       ${periodoHTML(f)}
       <div class="card tbl-wrap"><table class="tbl cards"><thead><tr><th>Nome</th><th>Função</th><th>Recebeu no período</th><th class="num">Total recebido</th><th class="num">Carregamentos</th><th>Prestação de contas</th><th></th></tr></thead>
@@ -1505,7 +1514,7 @@
           <td data-label="Carregamentos" class="num">${cg.length ? `${cg.length} · ${qtdFmt(soma(cg, c => soma(c.itens || [], i => i.qtd)))} un.` : '—'}</td>
           <td data-label="Prestação">${pendBadge(contas.get(x.id).pend.total)}</td>
           <td data-label=""><span class="acoes-linha"><button class="btn sm success" data-prest="${x.id}">🧾 Prestar contas</button><button class="btn sm" data-edit="${x.id}">Editar</button></span></td></tr>`; }).join('')
-        || '<tr><td colspan="7" class="vazio">Nenhum funcionário cadastrado. Toque em <b>+ Funcionário</b>.</td></tr>'}</tbody></table></div>
+        || '<tr><td colspan="7" class="vazio">Nenhum funcionário cadastrado. Toque no botão “+ Funcionário”.</td></tr>'}</tbody></table></div>
 
       <h2 class="mt" style="margin-bottom:10px">Prestações de contas no período</h2>
       <div class="card tbl-wrap"><table class="tbl cards"><thead><tr><th>Data</th><th>Funcionário</th><th>Entregou</th><th class="num">Total</th><th>Conferido por</th><th>Obs.</th><th></th></tr></thead>
@@ -1693,18 +1702,20 @@
     const lista = S.lancamentos.filter(l => l.data >= f.ini && l.data <= f.fim && (!f.tipo || l.tipo === f.tipo))
       .sort((a, b) => b.data.localeCompare(a.data) || String(b.criado_em || '').localeCompare(String(a.criado_em || '')));
     const ent = soma(lista.filter(l => l.tipo === 'entrada'), l => l.valor), sai = soma(lista.filter(l => l.tipo === 'saida'), l => l.valor);
+    const sang = soma(lista.filter(l => l.tipo === 'sangria'), l => l.valor);
     el.innerHTML = `${banner()}
       <div class="page-head"><div><h1>Caixa e despesas</h1><div class="sub">${descPeriodo(f)} · vendas e recebimentos entram sozinhos no fechamento</div></div>
-        <div class="actions"><button class="btn" id="exp">Exportar Excel</button><button class="btn" id="ne">+ Entrada</button><button class="btn primary" id="ns">+ Despesa / saída</button></div></div>
+        <div class="actions"><button class="btn" id="exp">Exportar Excel</button><button class="btn" id="ne">+ Entrada</button><button class="btn" id="nsg">💵 Sangria</button><button class="btn primary" id="ns">+ Despesa / saída</button></div></div>
       ${periodoHTML(f)}
-      <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))">
+      <div class="stats">
         <div class="stat t-green"><div class="ic">${ico('check')}</div><div><div class="lbl">Entradas extras</div><div class="val">${brl(ent)}</div></div></div>
         <div class="stat t-red"><div class="ic">${ico('down')}</div><div><div class="lbl">Despesas / saídas</div><div class="val">${brl(sai)}</div></div></div>
-        <div class="stat t-blue"><div class="ic">${ico('caixa')}</div><div><div class="lbl">Diferença</div><div class="val">${brl(r2(ent - sai))}</div></div></div></div>
-      <div class="filtros"><div class="seg">${[['', 'Todos'], ['entrada', 'Entradas'], ['saida', 'Saídas']].map(([k, l]) => `<button class="btn ${f.tipo === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div></div>
+        <div class="stat t-amber"><div class="ic">${ico('caixa')}</div><div><div class="lbl">Sangrias da gaveta</div><div class="val">${brl(sang)}</div><div class="sub">não é despesa</div></div></div>
+        <div class="stat t-blue"><div class="ic">${ico('caixa')}</div><div><div class="lbl">Diferença</div><div class="val">${brl(r2(ent - sai))}</div><div class="sub">entradas − despesas</div></div></div></div>
+      <div class="filtros"><div class="seg">${[['', 'Todos'], ['entrada', 'Entradas'], ['saida', 'Saídas'], ['sangria', 'Sangrias']].map(([k, l]) => `<button class="btn ${f.tipo === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div></div>
       <div class="card tbl-wrap"><table class="tbl cards"><thead><tr><th>Data</th><th>Tipo</th><th>Categoria</th><th>Descrição</th><th>Forma</th><th class="num">Valor</th><th></th></tr></thead>
-        <tbody>${lista.map(l => `<tr><td data-label="Data">${dt(l.data)}</td><td data-label="Tipo"><span class="badge ${l.tipo === 'entrada' ? 'b-pago' : 'b-vencido'}">${l.tipo === 'entrada' ? 'Entrada' : 'Saída'}</span></td>
-          <td data-label="Categoria">${esc(l.categoria || '—')}</td><td data-label="Descrição">${esc(l.descricao || '')}</td><td data-label="Forma">${FORMAS_PAG[l.forma] || ''}</td>
+        <tbody>${lista.map(l => `<tr><td data-label="Data">${dt(l.data)}</td><td data-label="Tipo"><span class="badge ${l.tipo === 'entrada' ? 'b-pago' : l.tipo === 'sangria' ? 'b-credito' : 'b-vencido'}">${TIPO_LANC[l.tipo] || l.tipo}</span></td>
+          <td data-label="${l.tipo === 'sangria' ? 'Destino' : 'Categoria'}">${esc(l.categoria || '—')}</td><td data-label="Descrição">${esc([l.responsavel ? 'Retirado por ' + l.responsavel : '', l.descricao || ''].filter(Boolean).join(' · '))}</td><td data-label="Forma">${FORMAS_PAG[l.forma] || ''}</td>
           <td data-label="Valor" class="num ${l.tipo === 'entrada' ? 'pos' : 'neg'}"><b>${l.tipo === 'entrada' ? '' : '− '}${brl(l.valor)}</b></td>
           <td data-label=""><button class="btn sm" data-edit="${l.id}">Editar</button></td></tr>`).join('')
         || '<tr><td colspan="7" class="vazio">Nenhum lançamento no período.</td></tr>'}</tbody></table></div>`;
@@ -1712,10 +1723,50 @@
     $$('[data-t]', el).forEach(b => b.onclick = () => { f.tipo = b.dataset.t; refresh(); });
     $('#ne', el).onclick = () => formLanc(null, 'entrada');
     $('#ns', el).onclick = () => formLanc(null, 'saida');
-    $$('[data-edit]', el).forEach(b => b.onclick = () => formLanc(b.dataset.edit));
-    $('#exp', el).onclick = () => csv(`caixa_${f.ini}_a_${f.fim}.csv`, ['Data', 'Tipo', 'Categoria', 'Descrição', 'Forma', 'Valor'],
-      lista.map(l => [dt(l.data), l.tipo === 'entrada' ? 'Entrada' : 'Saída', l.categoria || '', l.descricao || '', FORMAS_PAG[l.forma] || '', Number(l.valor)]));
+    $('#nsg', el).onclick = () => formSangria(null);
+    $$('[data-edit]', el).forEach(b => b.onclick = () => {
+      const l = S.lancamentos.find(x => x.id === b.dataset.edit);
+      l && l.tipo === 'sangria' ? formSangria(l.id) : formLanc(b.dataset.edit);
+    });
+    $('#exp', el).onclick = () => csv(`caixa_${f.ini}_a_${f.fim}.csv`, ['Data', 'Tipo', 'Categoria / destino', 'Quem retirou', 'Descrição', 'Forma', 'Valor'],
+      lista.map(l => [dt(l.data), TIPO_LANC[l.tipo] || l.tipo, l.categoria || '', l.responsavel || '', l.descricao || '', FORMAS_PAG[l.forma] || '', Number(l.valor)]));
   };
+
+  // Dinheiro na gaveta: sangria = dinheiro tirado da gaveta (cofre, banco, sócio). Não é despesa.
+  const TIPO_LANC = { entrada: 'Entrada', saida: 'Saída', sangria: 'Sangria' };
+  const DESTINOS_SANGRIA = ['Cofre', 'Depósito no banco', 'Entregue ao sócio', 'Troco para outro caixa', 'Outros'];
+  function gavetaHoje() {
+    const d = hoje(), din = x => (x.forma || 'dinheiro') === 'dinheiro';
+    const r = soma(S.pagamentos.filter(p => p.data === d && din(p) && p.forma !== 'credito'), p => p.valor);
+    const l = S.lancamentos.filter(x => x.data === d && din(x));
+    return r2(r + soma(l.filter(x => x.tipo === 'entrada'), x => x.valor) - soma(l.filter(x => x.tipo !== 'entrada'), x => x.valor));
+  }
+  function formSangria(id, gavetaAtual) {
+    const l = id ? S.lancamentos.find(x => x.id === id) : { tipo: 'sangria', data: hoje(), forma: 'dinheiro', categoria: 'Cofre' };
+    const naGaveta = id ? null : (gavetaAtual ?? gavetaHoje());
+    const nomes = [...new Set([...funcsAtivos().map(f => f.nome), ...S.lancamentos.filter(x => x.responsavel).map(x => x.responsavel)])];
+    const ov = modal(id ? 'Editar sangria' : '💵 Sangria / retirada da gaveta', `<form id="fsg" class="form-grid">
+        ${naGaveta != null ? `<p class="full small muted" style="margin:0">Dinheiro na gaveta: <b>${brl(naGaveta)}</b>. A sangria diminui esse valor, mas <b>não conta como despesa</b>.</p>` : ''}
+        <label>Valor retirado * <input name="valor" inputmode="decimal" value="${moedaInput(l.valor)}" required placeholder="0,00"></label>
+        <label>Data <input type="date" name="data" value="${l.data}" required></label>
+        <label>Quem retirou <input name="resp" list="resp-l" value="${esc(l.responsavel || localStorage.getItem('gelo_conferente') || '')}" placeholder="Nome"><datalist id="resp-l">${nomes.map(n => `<option value="${esc(n)}">`).join('')}</datalist></label>
+        <label>Para onde foi <input name="dest" list="dest-l" value="${esc(l.categoria || '')}" placeholder="Escolha ou digite"><datalist id="dest-l">${DESTINOS_SANGRIA.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+        <label class="full">Observação <input name="desc" value="${esc(l.descricao || '')}" placeholder="Ex.: guardado no cofre do escritório"></label></form>`,
+      `${id ? '<button class="btn danger" id="exc">Excluir</button>' : ''}<button class="btn" data-close>Cancelar</button><button class="btn primary" id="ok">Lançar sangria</button>`);
+    $('#ok', ov).onclick = () => {
+      const fs = $('#fsg', ov), v = r2(num(fs.valor.value));
+      if (v <= 0) return toast('Informe o valor retirado.', true);
+      if (naGaveta != null && v > naGaveta && !confirm(`A sangria (${brl(v)}) é maior que o dinheiro na gaveta (${brl(naGaveta)}). Lançar mesmo assim?`)) return;
+      const resp = fs.resp.value.trim();
+      if (resp) localStorage.setItem('gelo_conferente', resp);
+      const row = { tipo: 'sangria', valor: v, data: fs.data.value, forma: 'dinheiro', categoria: fs.dest.value.trim() || 'Outros', responsavel: resp || null, descricao: fs.desc.value.trim() || null };
+      seguro(async () => { id ? await upd('lancamentos', id, row) : await add('lancamentos', row); fecharModal(); toast('Sangria lançada.'); refresh(); }, $('#ok', ov));
+    };
+    $('#exc', ov) && ($('#exc', ov).onclick = () => {
+      if (!confirm('Excluir esta sangria? O valor volta para a gaveta.')) return;
+      seguro(async () => { await del('lancamentos', id); fecharModal(); toast('Sangria excluída.'); refresh(); });
+    });
+  }
 
   function formLanc(id, tipo) {
     const l = id ? S.lancamentos.find(x => x.id === id) : { tipo, data: hoje(), forma: 'dinheiro' };
@@ -1831,6 +1882,7 @@
     const lanc = S.lancamentos.filter(l => inR(l.data));
     const entradas = soma(lanc.filter(l => l.tipo === 'entrada'), l => l.valor);
     const despesas = soma(lanc.filter(l => l.tipo === 'saida'), l => l.valor);
+    const sangrias = soma(lanc.filter(l => l.tipo === 'sangria'), l => l.valor);
     const qtd = {};
     const cargas = cargasOutra(ini, fim);
     [...todosPed, ...cargas].forEach(p => (p.itens || []).forEach(it => { qtd[it.nome] = r2((qtd[it.nome] || 0) + Number(it.qtd)); }));
@@ -1863,7 +1915,8 @@
       ...linhaCarga,
       ...(outros.length ? ['• OUTROS PRODUTOS', ...outros.map(([n, q]) => `▪︎ ${nomeCurto(n).toUpperCase()} = ${qtdFmt(q)}`)] : []),
       L,
-      `🔴 TOTAL DE DESPESAS = ${n2(despesas)}`
+      `🔴 TOTAL DE DESPESAS = ${n2(despesas)}`,
+      ...(sangrias > 0 ? [`💵 SANGRIAS DA GAVETA = ${n2(sangrias)}`] : [])
     ].join('\n');
   }
   async function copiarTexto(txt) {

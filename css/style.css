@@ -429,3 +429,10 @@ html, body { max-width: 100%; overflow-x: clip; } /* clip (e não hidden) para n
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
   .stat .val { overflow-wrap: anywhere; }
 }
+/* Botão de sangria dentro do quadro "Dinheiro na gaveta" */
+.gaveta .btn-sangria { margin-top: 12px; align-self: flex-start; background: rgba(255,255,255,.95); color: var(--primary, #0b5cad); border: 0; font-weight: 700; }
+.gaveta .btn-sangria:hover { background: #fff; }
+@media (max-width: 760px) {
+  /* quantidade ímpar de quadros: o último ocupa a linha toda em vez de ficar sozinho pela metade */
+  .stats > .stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
