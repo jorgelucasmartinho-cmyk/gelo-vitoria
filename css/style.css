@@ -400,3 +400,32 @@ html, body { max-width: 100%; overflow-x: clip; } /* clip (e não hidden) para n
 .pc-it.pc-tot { background: #f6f8fb; }
 .pc-in { max-width: 130px; font-size: .8rem; }
 .pc-in input { text-align: right; }
+
+/* ---------- Celular: nada saindo da faixa ---------- */
+.linha .tags { justify-content: flex-start; }
+@media (max-width: 760px) {
+  /* atalhos de período e filtros de situação: quebram em linhas em vez de ficarem cortados */
+  .chips { flex-wrap: wrap; overflow-x: visible; width: 100%; box-sizing: border-box; }
+  .chip { flex: 1 1 auto; text-align: center; padding-left: 8px; padding-right: 8px; }
+  /* cabeçalho dos quadros: título em cima, botões embaixo em uma linha */
+  .card-head { flex-wrap: wrap; align-items: flex-start; }
+  .card-head > h2 { flex: 1 1 100%; min-width: 0; }
+  .card-head > .actions, .card-head > .btn, .card-head > a { flex: 0 1 auto; }
+  .card-head .actions { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+  .card-head .actions .seg { flex: 1 1 100%; flex-wrap: nowrap; }
+  .card-head .seg button, .filtros .seg button { min-width: 0; padding-left: 8px; padding-right: 8px; }
+  #seg-forma { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #seg-forma button { min-width: 0; padding-left: 6px; padding-right: 6px; }
+  #seg-forma button[hidden] { display: none; }
+  /* busca ocupa a linha inteira; os selects ficam dois por linha */
+  .filtros { grid-template-columns: 1fr 1fr; }
+  .filtros > input[type=search], .filtros > .seg, .filtros > :only-child { grid-column: 1 / -1; }
+  .filtros select { min-width: 0; width: 100%; text-overflow: ellipsis; }
+  /* listas tipo "Quem recebeu": valor não espreme o texto */
+  .linha > span:first-child { min-width: 0; }
+  .ultimo-salvo .acoes { margin-left: 0; width: 100%; }
+}
+@media (max-width: 760px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .stat .val { overflow-wrap: anywhere; }
+}

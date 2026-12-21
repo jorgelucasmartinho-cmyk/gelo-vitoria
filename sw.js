@@ -3,7 +3,7 @@
 //   para abrir rápido / sem sinal.
 // - Dados (Supabase) NUNCA passam pelo cache: sempre vêm direto do banco.
 // Ao publicar mudanças grandes, aumente a VERSAO.
-const VERSAO = 'gelo-v3';
+const VERSAO = 'gelo-v4';
 const BASE = ['./', 'index.html', 'css/style.css', 'js/config.js', 'js/db.js', 'js/app.js',
   'manifest.webmanifest', 'icon.svg', 'img/logo.png', 'img/favicon.png', 'img/icon-192.png', 'img/logo-termica.png'];
 

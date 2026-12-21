@@ -1432,7 +1432,7 @@
       <div class="page-head"><div><h1>Carregamento</h1><div class="sub">Quem carregou o quê na fábrica · ${descPeriodo(f)}</div></div>
         <div class="actions"><button class="btn" id="exp">Exportar Excel</button><button class="btn" id="nret">+ Sobra que voltou</button><button class="btn primary" id="ncar">+ Carregamento</button></div></div>
       ${periodoHTML(f)}
-      <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))">
+      <div class="stats">
         <div class="stat t-blue"><div class="ic">${ico('carregamento')}</div><div><div class="lbl">Carregado</div><div class="val">${qtdFmt(tot('carregado'))}</div><div class="sub">${lista.filter(c => c.tipo !== 'retorno').length} carregamento(s)</div></div></div>
         <div class="stat t-green"><div class="ic">${ico('motoristas')}</div><div><div class="lbl">Entregue nos pedidos</div><div class="val">${qtdFmt(tot('entregue'))}</div><div class="sub">pedidos de entrega</div></div></div>
         <div class="stat t-violet"><div class="ic">${ico('fabricas')}</div><div><div class="lbl">Enviado à ${esc(OUTRA())}</div><div class="val">${qtdFmt(tot('enviado'))}</div><div class="sub">aba Entre fábricas</div></div></div>
@@ -1459,7 +1459,7 @@
           3. A <b>Conferência</b> compara com os pedidos de entrega do dia e avisa se faltar ou sobrar.</p></div>
       </div>
 
-      <div class="filtros mt"><div class="seg">${[['', 'Todos'], ['carga', 'Carregamentos'], ['retorno', 'Sobras que voltaram']].map(([k, l]) => `<button class="btn ${f.tipo === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div></div>
+      <div class="filtros mt"><div class="seg">${[['', 'Todos'], ['carga', 'Cargas'], ['retorno', 'Sobras']].map(([k, l]) => `<button class="btn ${f.tipo === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('')}</div></div>
       <div class="card tbl-wrap"><table class="tbl cards"><thead><tr><th>Data / hora</th><th>Tipo</th><th>Funcionário</th><th>Itens</th><th>Observações</th><th></th></tr></thead>
         <tbody>${lista.map(c => `<tr><td data-label="Data">${dt(c.data)} <span class="muted small">${horaDe(c)}</span></td>
           <td data-label="Tipo"><span class="badge ${c.tipo === 'retorno' ? 'b-pendente' : 'b-info'}">${CARR_TIPO[c.tipo] || c.tipo}</span></td>
