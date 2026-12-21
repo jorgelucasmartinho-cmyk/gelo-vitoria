@@ -234,6 +234,7 @@ textarea { min-height: 72px; resize: vertical; }
 .f-dinheiro { background: var(--green-50); color: var(--green); }
 .f-pix { background: #e0f6fd; color: #0a7ea4; }
 .f-cartao { background: var(--violet-50); color: var(--violet); }
+.f-cartao_credito { background: #fbe7f2; color: #b4237a; }
 .f-credito { background: var(--orange-50); color: var(--orange); }
 .tags { display: inline-flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
 td:not(.num) > .tags { justify-content: flex-start; }
@@ -387,3 +388,9 @@ html, body { max-width: 100%; overflow-x: clip; } /* clip (e não hidden) para n
   .chips { scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .chips::-webkit-scrollbar { display: none; }
 }
+
+/* Quem recebeu o pagamento (tag 👤) e aviso do último pedido salvo */
+.b-quem { background: #e8eef9; color: #274a8a; }
+.ultimo-salvo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--green-50, #e8f7ee); color: #14532d;
+  border: 1px solid #bfe6cd; border-radius: 12px; padding: 10px 14px; margin: 0 0 14px; }
+.ultimo-salvo .acoes { display: flex; gap: 6px; margin-left: auto; }

@@ -157,3 +157,54 @@ begin
     execute format('alter table public.%I replica identity full', t);
   end loop;
 end $$;
+
+-- ---------- Carregamento, crédito do cliente e cartão débito/crédito ----------
+-- adiantamento = cliente pagou antes (vira crédito); forma 'credito' = pedido pago com esse crédito
+-- 'cartao' = cartão de débito; 'cartao_credito' = cartão de crédito
+alter table pedidos drop constraint if exists pedidos_tipo_check;
+alter table pedidos add constraint pedidos_tipo_check check (tipo in ('entrega','retirada','saldo','adiantamento'));
+alter table pedidos drop constraint if exists pedidos_forma_check;
+alter table pedidos add constraint pedidos_forma_check check (forma in ('dinheiro','pix','cartao','cartao_credito','credito','prazo','bonificacao','doacao'));
+alter table pagamentos drop constraint if exists pagamentos_forma_check;
+alter table pagamentos add constraint pagamentos_forma_check check (forma in ('dinheiro','pix','cartao','cartao_credito','credito'));
+alter table lancamentos drop constraint if exists lancamentos_forma_check;
+alter table lancamentos add constraint lancamentos_forma_check check (forma in ('dinheiro','pix','cartao','cartao_credito'));
+
+-- Funcionários: quem recebe pagamentos (tag "recebido por") e quem carrega o gelo
+create table if not exists funcionarios (
+  id uuid primary key default gen_random_uuid(),
+  nome text not null,
+  telefone text,
+  funcao text,
+  ativo boolean not null default true,
+  criado_em timestamptz not null default now()
+);
+alter table pagamentos add column if not exists recebido_por uuid references funcionarios(id) on delete set null;
+create index if not exists pagamentos_recebido_por_idx on pagamentos(recebido_por);
+
+-- Quem carregou o quê. carga = saiu da câmara; retorno = sobra que voltou
+create table if not exists carregamentos (
+  id uuid primary key default gen_random_uuid(),
+  data date not null,
+  tipo text not null default 'carga' check (tipo in ('carga','retorno')),
+  funcionario text not null,
+  funcionario_id uuid references funcionarios(id) on delete set null,
+  itens jsonb not null default '[]'::jsonb,                  -- [{ produto_id, nome, qtd, unidade }]
+  observacoes text,
+  criado_em timestamptz not null default now()
+);
+create index if not exists carregamentos_data_idx on carregamentos(data);
+create index if not exists carregamentos_funcionario_idx on carregamentos(funcionario_id);
+do $$
+declare t text;
+begin
+  foreach t in array array['funcionarios','carregamentos'] loop
+    execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists "logado" on %I', t);
+    execute format('create policy "logado" on %I for all to authenticated using (true) with check (true)', t);
+    execute format('alter table %I replica identity full', t);
+    if not exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and tablename = t) then
+      execute format('alter publication supabase_realtime add table %I', t);
+    end if;
+  end loop;
+end $$;
