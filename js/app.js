@@ -255,8 +255,13 @@
   // ================= TEMPO REAL =================
   // O que um aparelho lança aparece nos outros em ~1 segundo, sem recarregar a página.
   let rtTimer = null, rtPendente = false, rtAvisos = [];
+  // Formulário de pedido com algo digitado/escolhido e ainda não salvo: não pode ser redesenhado
+  let formSujo = false;
+  const ROTAS_FORM = ['novo', 'pedido'];
   const telaOcupada = () => {
     const a = document.activeElement;
+    if ($('#modal-root')?.children.length) return true;                       // modal aberto
+    if (ROTAS_FORM.includes(rota().r) && formSujo) return true;                // pedido em preenchimento
     return rota().r === 'pedido' || (a && $('#main').contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'search');
   };
   async function sincronizar() {
@@ -300,6 +305,11 @@
     clearTimeout(rtTimer); rtTimer = setTimeout(sincronizar, 700);
   }
   function iniciarTempoReal() {
+    // marca o pedido como "em preenchimento" quando a pessoa mexe nele (digita, escolhe, toca tipo/forma)
+    const marcaSujo = e => { if (ROTAS_FORM.includes(rota().r) && e.target.closest && e.target.closest('#main')) formSujo = true; };
+    document.addEventListener('input', marcaSujo);
+    document.addEventListener('change', marcaSujo);
+    document.addEventListener('click', e => { if (e.target.closest && e.target.closest('#main [data-v]')) marcaSujo(e); });
     if (DB.mode !== 'supabase') return;
     const ch = DB.sb.channel('gelo-mudancas');
     TABLES.forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, pl => {
@@ -426,6 +436,7 @@
   const ROUTES = {};
   function rota() { const p = location.hash.replace(/^#\/?/, '').split('/'); return { r: p[0] || 'fechamento', arg: p[1] }; }
   function render(manterScroll) {
+    formSujo = false;                  // a tela é refeita do zero: o que estava não salvo já foi salvo ou descartado
     const { r, arg } = rota();
     const view = ROUTES[r] ? r : 'fechamento';
     let navKey = view === 'pedido' ? 'pedidos' : view;
