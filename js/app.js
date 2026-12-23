@@ -2541,6 +2541,7 @@
     el.innerHTML = `${banner()}
       <div class="page-head"><h1>Menu</h1></div>
       <div class="menu-list">
+        <a href="#/pendencias">${ico('clock')}Pendências e relatório de cobrança</a>
         <a href="#/clientes">${ico('clientes')}Clientes e preços</a>
         <a href="#/carregamento">${ico('carregamento')}Carregamento (quem carregou o quê)</a>
         <a href="#/funcionarios">${ico('funcionarios')}Funcionários e prestação de contas</a>
