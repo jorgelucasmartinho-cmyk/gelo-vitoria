@@ -3,7 +3,7 @@
 //   para abrir rápido / sem sinal.
 // - Dados (Supabase) NUNCA passam pelo cache: sempre vêm direto do banco.
 // Ao publicar mudanças grandes, aumente a VERSAO.
-const VERSAO = 'gelo-v8';
+const VERSAO = 'gelo-v9';
 const BASE = ['./', 'index.html', 'css/style.css', 'js/config.js', 'js/db.js', 'js/app.js',
   'manifest.webmanifest', 'icon.svg', 'img/logo.png', 'img/favicon.png', 'img/icon-192.png', 'img/logo-termica.png'];
 
@@ -33,7 +33,8 @@ self.addEventListener('fetch', e => {
   }
 
   // Arquivos do próprio app: internet primeiro, cópia se estiver sem sinal
-  e.respondWith(fetch(req).then(r => {
+  // cache: 'no-cache' confere com o servidor, em vez de usar a cópia do navegador (até 10 min no GitHub Pages)
+  e.respondWith(fetch(req, { cache: 'no-cache' }).then(r => {
     if (r.ok) { const cp = r.clone(); caches.open(VERSAO).then(c => c.put(req, cp)); }
     return r;
   }).catch(async () => (await caches.match(req)) || (req.mode === 'navigate' ? caches.match('index.html') : Response.error())));
