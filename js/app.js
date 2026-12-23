@@ -408,6 +408,7 @@
     carr: { ...mkF('hoje'), tipo: '' },
     func: mkF('mes'),
     rec: { ...mkF('mes'), q: '', so: '' },
+    pend: { q: '', so: '' },
     cli: { ...mkF('mes'), q: '', inativos: false, sit: '' },
   };
   const ATALHOS = [['hoje', 'Hoje'], ['ontem', 'Ontem'], ['semana', 'Semana'], ['mes', 'Mês'], ['mespassado', 'Mês passado']];
@@ -425,12 +426,12 @@
 
   // ================= Navegação =================
   const NAV = [
-    ['fechamento', 'Fechamento'], ['novo', 'Novo pedido'], ['pedidos', 'Pedidos'], ['receber', 'A receber'],
+    ['fechamento', 'Fechamento'], ['novo', 'Novo pedido'], ['pedidos', 'Pedidos'], ['receber', 'A receber'], ['pendencias', 'Pendências'],
     ['clientes', 'Clientes'], ['motoristas', 'Motoristas e veículos'], ['carregamento', 'Carregamento'], ['funcionarios', 'Funcionários'], ['cotas', 'Cotas de produto'], ['fabricas', 'Entre fábricas'], ['caixa', 'Caixa e despesas'], ['produtos', 'Produtos'], ['mais', 'Backup e ajustes']
   ];
   const BOTTOM = [['fechamento', 'Fechamento'], ['pedidos', 'Pedidos'], ['novo', 'Novo'], ['receber', 'Receber'], ['mais', 'Menu']];
   function montarNav() {
-    $('#side-nav').innerHTML = NAV.map(([k, l]) => `<a href="#/${k}" data-nav="${k}">${ico(k === 'mais' ? 'backup' : k)}<span>${l}</span></a>`).join('');
+    $('#side-nav').innerHTML = NAV.map(([k, l]) => `<a href="#/${k}" data-nav="${k}">${ico({ mais: 'backup', pendencias: 'clock' }[k] || k)}<span>${l}</span></a>`).join('');
     $('#bottom-nav').innerHTML = BOTTOM.map(([k, l]) => `<a href="#/${k}" data-nav="${k}" class="${k === 'novo' ? 'mais-novo' : ''}">${ico(k)}<span>${l}</span></a>`).join('');
   }
   const ROUTES = {};
@@ -1161,6 +1162,91 @@
     $$('[data-ver]', el).forEach(b => b.onclick = () => verCliente(b.dataset.ver));
     $('#exp', el).onclick = () => csv(`a_receber_${hoje()}.csv`, ['Cliente', 'Telefone', 'Data pedido', 'Vencimento', 'Total pedido', 'Em aberto', 'Status'],
       todos.flatMap(g => g.pedidos.map(p => [g.nome, clienteDe(g.id)?.telefone || '', dt(p.data), dt(p.vencimento), Number(p.total), saldoDe(p), STATUS[statusDe(p)]])));
+  };
+
+  // ================= PENDÊNCIAS: por cliente, com relatório para enviar =================
+  const ordenaAbertos = (a, b) => (a.vencimento || a.data).localeCompare(b.vencimento || b.data) || a.data.localeCompare(b.data);
+  const foneWhats = c => { const t = String(c?.telefone || '').replace(/\D/g, ''); return t ? (t.length <= 11 ? '55' + t : t) : ''; };
+  function textoPendencias(c, g) {
+    const linhas = [...g.pedidos].sort(ordenaAbertos).map(p => `• ${dt(p.data)} · pedido nº ${numPedido(p)}${p.vencimento ? ` · venc. ${dt(p.vencimento)}` : ''} — ${brl(saldoDe(p))}`).join('\n');
+    const cred = g.id ? creditoCliente(g.id) : 0;
+    return `Olá ${c?.nome || g.nome}, tudo bem? Aqui é da ${EMPRESA()}.\nSegue o relatório das pendências em aberto:\n${linhas}\n*Total em aberto: ${brl(g.total)}*${g.vencido > 0 ? `\nVencido: ${brl(g.vencido)}` : ''}${cred > 0 ? `\nCrédito disponível: ${brl(cred)} (abatido nos próximos pedidos)` : ''}\nPodemos combinar o pagamento? Obrigado!`;
+  }
+  const CSS_PEND = `@page{size:A4;margin:12mm}*{box-sizing:border-box}
+    body{margin:0;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#111}
+    header{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0a2540;padding-bottom:10px;margin-bottom:14px}
+    .marca{display:flex;gap:10px;align-items:center}.marca img{width:56px;height:56px;object-fit:contain}
+    .emp{font-size:20px;font-weight:800;color:#0a2540}.muted{color:#666}.info{text-align:right;line-height:1.5}
+    h1{font-size:15px;margin:0 0 10px;color:#0a2540;letter-spacing:.04em}
+    table{width:100%;border-collapse:collapse}th,td{border:1px solid #9aa7b5;padding:6px;text-align:left;vertical-align:top}
+    th{background:#0a2540;color:#fff;font-size:11px;text-transform:uppercase}td.n,th.n{text-align:right;white-space:nowrap}
+    tfoot td{font-weight:700;background:#eef3f8}
+    .total{margin-top:14px;padding:10px 12px;background:#eef3f8;border-radius:6px;font-size:15px;display:flex;justify-content:space-between}
+    .obs{margin-top:12px;line-height:1.5}.rodape{margin-top:28px;font-size:11px;color:#666}`;
+  function relatorioCliente(cid) {
+    const g = dividasPorCliente().find(x => x.id === cid);
+    if (!g) return toast('Este cliente não tem nada em aberto.');
+    const c = clienteDe(cid);
+    const cred = creditoCliente(cid);
+    const linhas = [...g.pedidos].sort(ordenaAbertos);
+    const txt = textoPendencias(c, g);
+    const fone = foneWhats(c);
+    const wa = fone ? `https://wa.me/${fone}?text=${encodeURIComponent(txt)}` : '';
+    const ov = modal(`Relatório: ${g.nome}`, `
+      <textarea id="pd-txt" class="resumo-txt" readonly aria-label="Texto do relatório">${esc(txt)}</textarea>
+      <p class="small muted" style="margin:8px 0 0">Imprima ou salve em PDF pelo botão, ou copie o texto para enviar no WhatsApp.${fone ? '' : ' Cadastre o telefone do cliente para abrir direto no WhatsApp.'}</p>`,
+      `<button class="btn" id="pd-copiar">Copiar texto</button>${wa ? `<a class="btn" id="pd-wa" href="${wa}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<button class="btn primary" id="pd-print">Imprimir / PDF</button>`, true);
+    $('#pd-copiar', ov).onclick = async () => toast(await copiarTexto($('#pd-txt', ov).value) ? 'Relatório copiado! Cole no WhatsApp.' : 'Não foi possível copiar. Selecione o texto e copie.', false);
+    $('#pd-print', ov).onclick = () => {
+      const corpo = linhas.map(p => `<tr><td>${dt(p.data)}</td><td>nº ${numPedido(p)}</td><td>${p.vencimento ? dt(p.vencimento) : '—'}</td><td class="n">${brl(p.total)}</td><td class="n">${brl(pagoDe(p))}</td><td class="n"><b>${brl(saldoDe(p))}</b></td></tr>`).join('');
+      const html = `<header><div class="marca"><img src="img/logo.png" alt=""><div><div class="emp">${esc(EMPRESA())}</div><div class="muted">Relatório de pendências</div></div></div>
+        <div class="info"><div><b>${esc(g.nome)}</b></div>${c?.telefone ? `<div>${esc(c.telefone)}</div>` : ''}<div class="muted">Emitido em ${agoraTxt()}</div></div></header>
+        <h1>PENDÊNCIAS EM ABERTO</h1>
+        <table><thead><tr><th>Data</th><th>Pedido</th><th>Vencimento</th><th class="n">Valor</th><th class="n">Pago</th><th class="n">Em aberto</th></tr></thead>
+          <tbody>${corpo}</tbody>
+          <tfoot><tr><td colspan="5">Total em aberto</td><td class="n">${brl(g.total)}</td></tr></tfoot></table>
+        <div class="total"><span>TOTAL A PAGAR</span><span>${brl(g.total)}</span></div>
+        ${g.vencido > 0 ? `<div class="obs"><b>Vencido:</b> ${brl(g.vencido)}</div>` : ''}
+        ${cred > 0 ? `<div class="obs"><b>Crédito disponível:</b> ${brl(cred)} (será abatido nos próximos pedidos)</div>` : ''}
+        <div class="rodape">${esc(EMPRESA())} · Obrigado pela preferência.</div>`;
+      imprimir(html, CSS_PEND, `Pendências ${g.nome}`);
+    };
+  }
+
+  ROUTES.pendencias = el => {
+    const f = F.pend, q = f.q.trim().toLowerCase();
+    const todos = dividasPorCliente();
+    const totGeral = soma(todos, g => g.total), totVenc = soma(todos, g => g.vencido);
+    const nVenc = todos.filter(g => g.vencido > 0).length;
+    const grupos = todos.filter(g => (!q || g.nome.toLowerCase().includes(q)) && (f.so !== 'vencidos' || g.vencido > 0))
+      .sort((a, b) => b.vencido - a.vencido || b.total - a.total);
+    el.innerHTML = `${banner()}
+      <div class="page-head"><div><h1>Pendências</h1><div class="sub">Quem tem conta em aberto, pedido por pedido. Gere o relatório para enviar ao cliente.</div></div></div>
+      <div class="stats" style="grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))">
+        <div class="stat t-blue"><div class="ic">${ico('receber')}</div><div><div class="lbl">Total em aberto</div><div class="val">${brl(totGeral)}</div><div class="sub">${todos.length} cliente(s)</div></div></div>
+        <div class="stat t-red"><div class="ic">${ico('clock')}</div><div><div class="lbl">Vencido</div><div class="val">${brl(totVenc)}</div><div class="sub">${nVenc} cliente(s) com prazo vencido</div></div></div>
+      </div>
+      <div class="filtros"><input type="search" id="q-pend" placeholder="Buscar cliente…" value="${esc(f.q)}">
+        <div class="seg"><button class="btn ${f.so !== 'vencidos' ? 'on' : ''}" data-so="">Todos</button><button class="btn ${f.so === 'vencidos' ? 'on' : ''}" data-so="vencidos">Só vencidos</button></div></div>
+      ${grupos.map(g => {
+        const c = clienteDe(g.id);
+        const cred = g.id ? creditoCliente(g.id) : 0;
+        const abertos = [...g.pedidos].sort(ordenaAbertos);
+        return `<div class="card" style="margin-bottom:14px">
+          <div class="card-head"><h2>${esc(g.nome)}</h2><span class="tags">${g.vencido > 0 ? `<span class="badge b-vencido">Vencido ${brl(g.vencido)}</span>` : '<span class="badge b-pendente">no prazo</span>'}</span></div>
+          ${c?.telefone ? `<div class="small muted" style="margin-bottom:8px">${esc(c.telefone)}</div>` : ''}
+          <div class="tbl-wrap"><table class="tbl cards"><thead><tr><th>Data</th><th>Pedido</th><th>Vencimento</th><th class="num">Valor</th><th class="num">Pago</th><th class="num">Em aberto</th><th>Situação</th></tr></thead>
+            <tbody>${abertos.map(p => `<tr><td data-label="Data">${dt(p.data)}</td><td data-label="Pedido">nº ${numPedido(p)}</td><td data-label="Vencimento">${p.vencimento ? dt(p.vencimento) : '—'}</td>
+              <td data-label="Valor" class="num">${brl(p.total)}</td><td data-label="Pago" class="num">${brl(pagoDe(p))}</td><td data-label="Em aberto" class="num"><b>${brl(saldoDe(p))}</b></td><td data-label="Situação">${badge(statusDe(p))}</td></tr>`).join('')}</tbody>
+            <tfoot><tr><td colspan="5">Total em aberto${cred > 0 ? ` · crédito de ${brl(cred)}` : ''}</td><td class="num"><b>${brl(g.total)}</b></td><td></td></tr></tfoot></table></div>
+          <div class="actions" style="margin-top:10px">${g.id ? `<button class="btn sm primary" data-rel="${g.id}">📄 Gerar relatório</button><button class="btn sm success" data-rec="${g.id}">Receber</button><button class="btn sm" data-ver="${g.id}">Extrato</button>` : ''}</div>
+        </div>`;
+      }).join('') || '<p class="vazio">Nenhuma pendência. 🎉</p>'}`;
+    buscaComFoco($('#q-pend', el), f, 'q');
+    $$('[data-so]', el).forEach(b => b.onclick = () => { f.so = b.dataset.so; refresh(); });
+    $$('[data-rel]', el).forEach(b => b.onclick = () => relatorioCliente(b.dataset.rel));
+    $$('[data-rec]', el).forEach(b => b.onclick = () => receberCliente(b.dataset.rec));
+    $$('[data-ver]', el).forEach(b => b.onclick = () => verCliente(b.dataset.ver));
   };
 
   function receberCliente(cid) {
