@@ -12,6 +12,7 @@ window.APP_CONFIG = {
   SUPABASE_URL: "https://febfcammdyomgfkxumad.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_ALyq215ZhDH3PLKSy7QXyQ_sGjTTRIB",
   EMPRESA: "Gelo Vitória",
+  VERSAO_APP: "2026-12-23 · pendências", // mostrada no Menu: confere se o aparelho está na versão nova
   OUTRA_FABRICA: "Fábrica Mesquita", // nome da outra fábrica (tela "Entre fábricas")
   // Login por nome de usuário: 'Admin' entra como admin@gelovitoria.app (crie esse usuário no Supabase)
   DOMINIO_LOGIN: "gelovitoria.app"

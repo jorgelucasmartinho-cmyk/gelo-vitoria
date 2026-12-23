@@ -2552,6 +2552,7 @@
         <a href="#/produtos">${ico('produtos')}Produtos</a>
         <button id="m-rota">${ico('motoristas')}Imprimir relatório de rota (A4)</button>
         ${'Notification' in window ? `<button id="m-notif">${ico('check')}${Notification.permission === 'granted' ? 'Notificações ativadas ✓ (toque para testar)' : 'Ativar notificações neste aparelho'}</button>` : ''}
+        <p class="small muted" style="margin:10px 4px">Versão do app: <b>${esc((window.APP_CONFIG || {}).VERSAO_APP || 'desconhecida')}</b></p>
         <label class="menu-cfg">${ico('pedidos')}<span>Impressora térmica: largura da bobina</span>
           <select id="bobina"><option value="80" ${bobina() === 80 ? 'selected' : ''}>80 mm</option><option value="58" ${bobina() === 58 ? 'selected' : ''}>58 mm</option></select></label>
         <button id="bkp">${ico('backup')}Baixar backup completo (arquivo)</button>
